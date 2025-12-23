@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="th" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bella Cucina — Ultimate System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&amp;family=Playfair+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    body { box-sizing: border-box; }
+    :root{
+      --bg:#0b1220; --panel:#111a2e; --ink:#e8edf7; --muted:#a9b4c7;
+      --brand:#9bd5ff; --accent:#ffd166; --good:#2dd4bf; --bad:#f87171; --warn:#fb923c;
+      --ring:rgba(155,213,255,.3);
+    }
+    body{
+      font-family: Inter, system-ui, sans-serif;
+      background: radial-gradient(1200px 800px at 85% -10%, rgba(155,213,255,.08), transparent 60%),
+                  radial-gradient(1000px 700px at 10% 110%, rgba(255,209,102,.08), transparent 60%),
+                  var(--bg);
+      color: var(--ink);
+    }
+    .title-font{font-family:"Playfair Display", serif;}
+    .glass{background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.02)); backdrop-filter: blur(8px);}
+    .soft-card{background: linear-gradient(180deg, rgba(17,26,46,.9), rgba(17,26,46,.8)); border:1px solid rgba(255,255,255,.06)}
+    .chip{background: rgba(155,213,255,.08); border:1px solid rgba(155,213,255,.2)}
+    .ring-focus:focus{outline: none; box-shadow: 0 0 0 6px var(--ring);}
+    .btn{transition: transform .05s ease, box-shadow .2s ease; cursor: pointer;}
+    .btn:active{transform: translateY(1px)}
+    .divider{height:1px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.08), transparent)}
+    .status-pending{background: rgba(251,146,60,.15); color:#fb923c; border:1px solid rgba(251,146,60,.3)}
+    .status-preparing{background: rgba(59,130,246,.15); color:#60a5fa; border:1px solid rgba(59,130,246,.3)}
+    .status-ready{background: rgba(45,212,191,.15); color:#2dd4bf; border:1px solid rgba(45,212,191,.3)}
+    .status-completed{background: rgba(156,163,175,.15); color:#9ca3af; border:1px solid rgba(156,163,175,.3)}
+    
+    /* Toggle Switch */
+    .toggle-checkbox:checked { right: 0; border-color: var(--good); }
+    .toggle-checkbox:checked + .toggle-label { background-color: var(--good); }
+    
+    @keyframes fadeIn{from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)}}
+    .fade-in{animation: fadeIn .3s ease}
+    .pulse-dot{animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;}
+    @keyframes pulse{0%, 100%{opacity:1} 50%{opacity:.5}}
+  </style>
+ </head>
+ <body class="h-full">
+  <div id="app" class="h-full overflow-auto"></div>
+
+  <script>
+    const DB_KEY_ORDERS = "bella_orders";
+    const DB_KEY_MENU = "bella_menu_v2";
+    const DB_KEY_TABLES = "bella_tables";
+
+    // Default Menu Data
+    const defaultMenu = {
+      apps: { name: "อาหารจานเดียว", items: [
+          { id:"m1", name:"ข้าวกะเพราหมูสับ", desc:"รสจัดจ้าน", price:60, active:true },
+          { id:"m2", name:"ข้าวผัดกุ้ง", desc:"หอมกลิ่นกระทะ", price:70, active:true }
+      ]},
+      pasta: { name: "กับข้าว", items: [
+          { id:"m3", name:"ต้มยำกุ้ง", desc:"น้ำข้น", price:150, active:true },
+          { id:"m4", name:"ไข่เจียวหมูสับ", desc:"กรอบฟู", price:80, active:true }
+      ]},
+      dessert: { name: "เครื่องดื่ม", items: [
+          { id:"m5", name:"น้ำเปล่า", desc:"ขวด", price:10, active:true },
+          { id:"m6", name:"โค้ก", desc:"กระป๋อง", price:20, active:true }
+      ]}
+    };
+    
+    const defaultTables = [1, 2, 3, 4, 5];
+
+    window.dataSdk = {
+      init: async (handler) => {
+        window._dataHandler = handler;
+        // Load Orders
+        const savedOrders = localStorage.getItem(DB_KEY_ORDERS);
+        const orders = savedOrders ? JSON.parse(savedOrders) : [];
+        
+        // Load Menu & Tables (Init if empty)
+        if(!localStorage.getItem(DB_KEY_MENU)) localStorage.setItem(DB_KEY_MENU, JSON.stringify(defaultMenu));
+        if(!localStorage.getItem(DB_KEY_TABLES)) localStorage.setItem(DB_KEY_TABLES, JSON.stringify(defaultTables));
+
+        setTimeout(() => handler.onDataChanged(orders), 100);
+        return { isOk: true };
+      },
+      // Orders CRUD
+      createOrder: async (item) => {
+        const data = JSON.parse(localStorage.getItem(DB_KEY_ORDERS) || "[]");
+        item.__backendId = "ORD-" + Date.now();
+        data.push(item);
+        localStorage.setItem(DB_KEY_ORDERS, JSON.stringify(data));
+        if(window._dataHandler) window._dataHandler.onDataChanged(data);
+        return { isOk: true };
+      },
+      updateOrder: async (item) => {
+        let data = JSON.parse(localStorage.getItem(DB_KEY_ORDERS) || "[]");
+        const idx = data.findIndex(x => x.__backendId === item.__backendId);
+        if(idx !== -1) { data[idx] = item; localStorage.setItem(DB_KEY_ORDERS, JSON.stringify(data)); }
+        if(window._dataHandler) window._dataHandler.onDataChanged(data);
+        return { isOk: true };
+      },
+      deleteOrder: async (item) => {
+        let data = JSON.parse(localStorage.getItem(DB_KEY_ORDERS) || "[]");
+        data = data.filter(x => x.__backendId !== item.__backendId);
+        localStorage.setItem(DB_KEY_ORDERS, JSON.stringify(data));
+        if(window._dataHandler) window._dataHandler.onDataChanged(data);
+        return { isOk: true };
+      },
+      // Menu & Table Management
+      getMenu: () => JSON.parse(localStorage.getItem(DB_KEY_MENU)),
+      saveMenu: (newMenu) => {
+         localStorage.setItem(DB_KEY_MENU, JSON.stringify(newMenu));
+         // Trigger UI refresh if needed
+         if(window._refreshMenu) window._refreshMenu(); 
+      },
+      getTables: () => JSON.parse(localStorage.getItem(DB_KEY_TABLES)),
+      saveTables: (newTables) => localStorage.setItem(DB_KEY_TABLES, JSON.stringify(newTables))
+    };
+
+    window.elementSdk = { config: { restaurant_name: "Bella Cucina", kitchen_title: "👨‍🍳 ห้องครัว & จัดการร้าน" } };
+  </script>
+
+  <script>
+    const defaultConfig = window.elementSdk.config;
+    const currency = "฿"; 
+    
+    // Global State
+    let currentView = "home"; 
+    let activeTableId = null; 
+    let cart = [];
+    let orders = [];
+    
+    const fmt = (n)=> currency + n.toFixed(0);
+    const el = (sel)=> document.querySelector(sel);
+
+    // ========== INIT ==========
+    (async function init(){
+      await window.dataSdk.init({
+        onDataChanged: (data) => {
+           orders = data.sort((a,b)=> b.timestamp - a.timestamp);
+           if(currentView === "kitchen") renderKitchenOrders(); // Refresh only orders part
+        }
+      });
+      
+      // Register global refresher
+      window._refreshMenu = () => {
+         if(currentView === "order") renderOrder();
+      }
+
+      // Routing
+      const urlParams = new URLSearchParams(window.location.search);
+      const tableParam = urlParams.get('table');
+      const tables = window.dataSdk.getTables();
+
+      if (tableParam && tables.includes(parseInt(tableParam))) {
+         enterTable(parseInt(tableParam));
+      } else {
+         renderTableSelection();
+      }
+    })();
+
+    function enterTable(tableId) {
+        activeTableId = tableId;
+        currentView = "order";
+        renderOrder();
+    }
+
+    function checkKitchenAccess() {
+        const pass = prompt("รหัสผ่านห้องครัว (PIN):");
+        if(pass === "45698"){
+            currentView="kitchen"; 
+            renderKitchen(); 
+        } else {
+            alert("รหัสผ่านไม่ถูกต้อง");
+        }
+    }
+
+    // ========== VIEWS ==========
+
+    // 1. LANDING: TABLE SELECT
+    function renderTableSelection(){
+      const tables = window.dataSdk.getTables();
+      const baseUrl = window.location.protocol + "//" + window.location.host + window.location.pathname;
+      const app = document.getElementById("app");
+
+      app.innerHTML = `
+        <div class="min-h-full flex flex-col items-center justify-center p-6 fade-in">
+          <div class="text-center max-w-4xl w-full">
+            <h1 class="title-font text-4xl font-extrabold mb-8">เลือกโต๊ะของคุณ</h1>
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-10">
+              ${tables.map(t => `
+                <button onclick="enterTable(${t})" class="btn soft-card p-6 rounded-2xl hover:bg-white/5 hover:scale-105 transition-all">
+                   <div class="text-3xl mb-2">🍽️</div>
+                   <div class="font-bold text-xl">โต๊ะ ${t}</div>
+                </button>
+              `).join('')}
+            </div>
+            
+             <div class="soft-card p-6 rounded-2xl mb-8 text-left bg-black/20">
+                <h3 class="font-bold text-[var(--accent)] mb-2">🔗 ลิงก์สำหรับแต่ละโต๊ะ</h3>
+                <div class="space-y-2 text-sm font-mono overflow-y-auto max-h-40">
+                    ${tables.map(t => `
+                        <div class="flex items-center justify-between bg-white/5 p-2 rounded border border-white/10">
+                            <span class="truncate text-gray-400">โต๊ะ ${t}: ${baseUrl}?table=${t}</span>
+                            <a href="?table=${t}" target="_blank" class="text-[var(--brand)] hover:underline ml-2 whitespace-nowrap">เปิด</a>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+
+            <button onclick="checkKitchenAccess()" class="btn px-6 py-3 rounded-xl border border-white/10 hover:bg-white/5 text-[var(--muted)] hover:text-white transition-colors text-sm">
+              🔒 จัดการร้าน / ห้องครัว
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // 2. CUSTOMER ORDER
+    function renderOrder(){
+      const app = document.getElementById("app");
+      const menu = window.dataSdk.getMenu();
+
+      app.innerHTML = `
+        <div class="min-h-full fade-in pb-20">
+          <header class="sticky top-0 z-20 bg-[#0b1220]/90 backdrop-blur-md border-b border-white/5 px-6 py-4 flex justify-between items-center">
+             <div class="flex items-center gap-3">
+                <button onclick="window.location.href='?'" class="btn w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-xs">🏠</button>
+                <div>
+                   <div class="text-xs text-[var(--muted)]">สั่งอาหารโต๊ะ</div>
+                   <div class="font-bold text-xl text-[var(--accent)]">${activeTableId}</div>
+                </div>
+             </div>
+             <div class="text-right">
+                <div class="text-xs text-[var(--muted)]">ยอดรวม</div>
+                <div id="headerTotal" class="font-bold text-[var(--good)]">${currency}0</div>
+             </div>
+          </header>
+
+          <main class="max-w-2xl mx-auto px-6 py-6 space-y-8">
+            ${['apps','pasta','dessert'].map(catKey => {
+               const cat = menu[catKey];
+               return `
+                 <section>
+                   <h2 class="text-xl font-bold mb-4 flex items-center gap-2"><span class="w-2 h-6 bg-[var(--brand)] rounded-full"></span>${cat.name}</h2>
+                   <div class="space-y-3">
+                      ${cat.items.map(item => cardLine(item)).join('')}
+                   </div>
+                 </section>
+               `;
+            }).join('')}
+          </main>
+
+          <div id="floatingCart" class="fixed bottom-0 left-0 right-0 bg-[#111a2e] border-t border-white/10 p-4 transition-transform translate-y-full">
+             <div class="max-w-2xl mx-auto">
+                <div class="flex justify-between items-center mb-4">
+                   <div id="cartSummary" class="text-sm">0 รายการ</div>
+                   <button onclick="toggleCartDetail()" class="text-[var(--brand)] text-sm underline">ดูรายการ</button>
+                </div>
+                
+                <div id="cartDetail" class="hidden mb-4 max-h-40 overflow-y-auto bg-black/20 rounded-lg p-2 text-sm">
+                   <table class="w-full" id="cartTable"></table>
+                </div>
+
+                <div class="flex gap-3">
+                   <button onclick="cart=[]; updateCartUI()" class="btn px-4 rounded-xl bg-white/5 border border-white/10 text-[var(--muted)]">ล้าง</button>
+                   <button id="submitBtn" onclick="submitOrder()" class="btn flex-1 py-3 rounded-xl font-bold text-black bg-[var(--brand)] disabled:opacity-50">ยืนยันการสั่ง</button>
+                </div>
+             </div>
+          </div>
+        </div>
+      `;
+      updateCartUI();
+    }
+
+    function cardLine(item){
+      // Logic for Sold Out
+      const isAvailable = item.active !== false; 
+      const opacityClass = isAvailable ? "" : "opacity-50 grayscale";
+      const btn = isAvailable 
+         ? `<button onclick="addToCart('${item.id}', '${item.name}', ${item.price})" class="btn px-4 py-2 rounded-lg bg-white/10 hover:bg-[var(--brand)] hover:text-black font-bold text-sm transition-colors">เพิ่ม</button>`
+         : `<span class="px-3 py-2 rounded-lg bg-white/5 text-[var(--bad)] text-xs font-bold border border-white/10">หมด</span>`;
+
+      return `
+        <div class="soft-card rounded-xl p-4 flex justify-between items-start gap-4 ${opacityClass}">
+          <div>
+            <div class="font-semibold text-base">${item.name}</div>
+            <div class="text-sm text-[var(--muted)]">${item.desc || ""}</div>
+            <div class="font-bold text-[var(--good)] mt-1">${fmt(item.price)}</div>
+          </div>
+          <div>${btn}</div>
+        </div>
+      `;
+    }
+
+    function addToCart(id, name, price){
+      const found = cart.find(x=> x.id === id);
+      if(found) found.qty++; else cart.push({id, name, price, qty:1});
+      updateCartUI();
+    }
+
+    function updateCartUI(){
+      const bar = el("#floatingCart");
+      const summary = el("#cartSummary");
+      const totalHeader = el("#headerTotal");
+      const btn = el("#submitBtn");
+      
+      if(cart.length > 0) bar.classList.remove("translate-y-full");
+      else bar.classList.add("translate-y-full");
+
+      const total = cart.reduce((s,r)=>s+(r.price*r.qty),0);
+      const qty = cart.reduce((s,r)=>s+r.qty,0);
+      
+      summary.textContent = `${qty} รายการ • ${fmt(total)}`;
+      if(totalHeader) totalHeader.textContent = fmt(total);
+      
+      // Update Table
+      const table = el("#cartTable");
+      if(table) {
+         table.innerHTML = cart.map(r => `
+            <tr class="border-b border-white/5 last:border-0">
+               <td class="py-1">${r.name}</td>
+               <td class="py-1 text-center">x${r.qty}</td>
+               <td class="py-1 text-right">${fmt(r.price*r.qty)}</td>
+            </tr>
+         `).join('');
+      }
+    }
+
+    function toggleCartDetail(){
+       el("#cartDetail").classList.toggle("hidden");
+    }
+
+    async function submitOrder(){
+       if(cart.length===0) return;
+       const note = prompt("หมายเหตุถึงครัว (ถ้ามี):") || "";
+       const itemsText = cart.map(r=> `${r.name} x${r.qty}`).join("\n");
+       const total = cart.reduce((s,r)=>s+(r.price*r.qty),0);
+
+       await window.dataSdk.createOrder({
+         customerName: "ลูกค้า",
+         tableNumber: activeTableId,
+         items: itemsText,
+         specialReq: note,
+         totalPrice: total,
+         status: "pending",
+         timestamp: Date.now()
+       });
+
+       alert("✅ ส่งออเดอร์แล้ว!");
+       cart = [];
+       updateCartUI();
+    }
+
+    // 3. KITCHEN & ADMIN (Combined View)
+    function renderKitchen(){
+       const app = document.getElementById("app");
+       app.innerHTML = `
+         <div class="min-h-full fade-in flex flex-col h-screen">
+            <header class="bg-[#0b1220] border-b border-white/10 px-6 py-4 flex justify-between items-center shrink-0">
+               <h1 class="font-bold text-xl flex items-center gap-2">👨‍🍳 ครัว & จัดการร้าน</h1>
+               <div class="flex gap-2">
+                  <button onclick="switchAdminTab('orders')" id="tab-orders" class="btn px-4 py-2 rounded-lg bg-[var(--brand)] text-black font-bold">ออเดอร์</button>
+                  <button onclick="switchAdminTab('menu')" id="tab-menu" class="btn px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20">เมนู</button>
+                  <button onclick="switchAdminTab('tables')" id="tab-tables" class="btn px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20">โต๊ะ</button>
+                  <button onclick="window.location.href='?'" class="btn px-4 py-2 rounded-lg border border-red-500/50 text-red-400">ออก</button>
+               </div>
+            </header>
+
+            <main id="admin-content" class="flex-1 overflow-auto p-6 bg-[#0b1220]">
+               </main>
+         </div>
+       `;
+       renderKitchenOrders(); // Default Tab
+    }
+
+    window.switchAdminTab = (tab) => {
+       // Update Buttons
+       ['orders','menu','tables'].forEach(t => {
+          const btn = el(`#tab-${t}`);
+          if(t === tab) btn.className = "btn px-4 py-2 rounded-lg bg-[var(--brand)] text-black font-bold";
+          else btn.className = "btn px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20";
+       });
+
+       if(tab === 'orders') renderKitchenOrders();
+       else if(tab === 'menu') renderMenuManager();
+       else if(tab === 'tables') renderTableManager();
+    };
+
+    // --- TAB: ORDERS ---
+    function renderKitchenOrders(){
+       const container = el("#admin-content");
+       if(!container) return;
+       
+       const pending = orders.filter(o=> o.status==="pending");
+       const preparing = orders.filter(o=> o.status==="preparing");
+       const ready = orders.filter(o=> o.status==="ready");
+       const completed = orders.filter(o=> o.status==="completed");
+       
+       container.innerHTML = `
+          <div class="flex gap-6 min-w-[1000px] h-full">
+             ${renderOrderCol("รอดำเนินการ", pending, "pending")}
+             ${renderOrderCol("กำลังทำ", preparing, "preparing")}
+             ${renderOrderCol("พร้อมเสิร์ฟ", ready, "ready")}
+             ${renderOrderCol("เสร็จสิ้น", completed, "completed")}
+          </div>
+       `;
+    }
+
+    function renderOrderCol(title, list, status){
+       return `
+          <div class="flex-1 min-w-[280px] bg-[#111a2e] rounded-xl p-4 flex flex-col h-full border border-white/5">
+             <div class="font-bold text-lg mb-4 flex justify-between">
+                <span>${title}</span>
+                <span class="bg-white/10 px-2 rounded text-sm">${list.length}</span>
+             </div>
+             <div class="space-y-3 overflow-y-auto pr-2 flex-1">
+                ${list.map(o => renderOrderCard(o, status)).join("")}
+             </div>
+          </div>
+       `;
+    }
+    
+    function renderOrderCard(order, status){
+        let btn = "";
+        if(status==="pending") btn = `<button onclick="updateOrderStatus('${order.__backendId}','preparing')" class="btn w-full py-2 bg-blue-500/20 text-blue-400 rounded hover:bg-blue-500/30">รับออเดอร์</button>`;
+        else if(status==="preparing") btn = `<button onclick="updateOrderStatus('${order.__backendId}','ready')" class="btn w-full py-2 bg-teal-500/20 text-teal-400 rounded hover:bg-teal-500/30">ปรุงเสร็จ</button>`;
+        else if(status==="ready") btn = `<button onclick="updateOrderStatus('${order.__backendId}','completed')" class="btn w-full py-2 bg-white/10 text-gray-300 rounded hover:bg-white/20">จบงาน</button>`;
+
+        return `
+           <div class="bg-[#0b1220] p-3 rounded-lg border border-white/10 text-sm shadow-sm">
+              <div class="flex justify-between font-bold text-[var(--accent)] mb-1">
+                 <span>โต๊ะ ${order.tableNumber}</span>
+                 <span>${fmt(order.totalPrice)}</span>
+              </div>
+              <div class="text-[var(--muted)] text-xs mb-2 flex justify-between">
+                 <span>${order.customerName}</span>
+                 <span>${new Date(order.timestamp).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}</span>
+              </div>
+              <div class="bg-white/5 p-2 rounded mb-2 space-y-1 text-gray-300">
+                 ${order.items.split("\n").map(i=>`<div>${i}</div>`).join("")}
+              </div>
+              ${order.specialReq ? `<div class="text-[var(--warn)] text-xs mb-2">Note: ${order.specialReq}</div>` : ""}
+              ${btn}
+              <button onclick="deleteOrder('${order.__backendId}')" class="w-full mt-1 text-[var(--bad)] text-xs hover:underline">ลบ</button>
+           </div>
+        `;
+    }
+
+    window.updateOrderStatus = async(id, st) => {
+       const o = orders.find(x=>x.__backendId===id);
+       if(o) { o.status=st; await window.dataSdk.updateOrder(o); renderKitchenOrders(); }
+    }
+    window.deleteOrder = async(id) => {
+       if(confirm("ลบ?")) { 
+          const o = orders.find(x=>x.__backendId===id);
+          if(o) { await window.dataSdk.deleteOrder(o); renderKitchenOrders(); }
+       }
+    }
+
+    // --- TAB: MENU MANAGER ---
+    function renderMenuManager(){
+       const container = el("#admin-content");
+       const menu = window.dataSdk.getMenu();
+       
+       let html = `<div class="max-w-4xl mx-auto space-y-8">`;
+       
+       ['apps','pasta','dessert'].forEach(catKey => {
+          const cat = menu[catKey];
+          html += `
+             <div class="bg-[#111a2e] rounded-xl p-6 border border-white/5">
+                <div class="flex justify-between items-center mb-4">
+                   <h2 class="text-xl font-bold">${cat.name}</h2>
+                   <button onclick="addMenuItem('${catKey}')" class="btn px-3 py-1 bg-white/10 rounded text-sm hover:bg-white/20">+ เพิ่มเมนู</button>
+                </div>
+                <div class="space-y-3">
+                   ${cat.items.map((item, idx) => `
+                      <div class="flex items-center gap-4 bg-[#0b1220] p-4 rounded-lg border border-white/5">
+                         <div class="flex items-center">
+                            <label class="relative inline-flex items-center cursor-pointer">
+                              <input type="checkbox" class="sr-only peer" ${item.active!==false ? 'checked' : ''} onchange="toggleMenuItem('${catKey}', ${idx})">
+                              <div class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[var(--good)]"></div>
+                            </label>
+                         </div>
+                         
+                         <div class="flex-1">
+                            <input type="text" value="${item.name}" onchange="editMenuItem('${catKey}', ${idx}, 'name', this.value)" class="bg-transparent font-bold w-full focus:outline-none focus:border-b border-[var(--brand)]">
+                            <input type="text" value="${item.desc||''}" onchange="editMenuItem('${catKey}', ${idx}, 'desc', this.value)" class="bg-transparent text-sm text-[var(--muted)] w-full focus:outline-none focus:border-b border-[var(--brand)]" placeholder="คำอธิบาย">
+                         </div>
+
+                         <div class="w-24">
+                            <input type="number" value="${item.price}" onchange="editMenuItem('${catKey}', ${idx}, 'price', this.value)" class="bg-white/5 rounded px-2 py-1 w-full text-right focus:outline-none focus:ring-1 ring-[var(--brand)]">
+                         </div>
+
+                         <button onclick="deleteMenuItem('${catKey}', ${idx})" class="text-[var(--bad)] hover:bg-white/5 p-2 rounded">🗑️</button>
+                      </div>
+                   `).join('')}
+                </div>
+             </div>
+          `;
+       });
+       html += `</div>`;
+       container.innerHTML = html;
+    }
+
+    window.toggleMenuItem = (cat, idx) => {
+       const menu = window.dataSdk.getMenu();
+       menu[cat].items[idx].active = !menu[cat].items[idx].active;
+       window.dataSdk.saveMenu(menu);
+       renderMenuManager();
+    }
+    window.editMenuItem = (cat, idx, field, val) => {
+       const menu = window.dataSdk.getMenu();
+       if(field === 'price') val = parseFloat(val);
+       menu[cat].items[idx][field] = val;
+       window.dataSdk.saveMenu(menu);
+    }
+    window.deleteMenuItem = (cat, idx) => {
+       if(!confirm("ลบเมนูนี้?")) return;
+       const menu = window.dataSdk.getMenu();
+       menu[cat].items.splice(idx, 1);
+       window.dataSdk.saveMenu(menu);
+       renderMenuManager();
+    }
+    window.addMenuItem = (cat) => {
+       const name = prompt("ชื่อเมนูใหม่:");
+       if(!name) return;
+       const menu = window.dataSdk.getMenu();
+       menu[cat].items.push({ id: "m-"+Date.now(), name, desc:"", price:0, active:true });
+       window.dataSdk.saveMenu(menu);
+       renderMenuManager();
+    }
+
+    // --- TAB: TABLE MANAGER ---
+    function renderTableManager(){
+       const container = el("#admin-content");
+       const tables = window.dataSdk.getTables();
+       
+       container.innerHTML = `
+          <div class="max-w-2xl mx-auto bg-[#111a2e] rounded-xl p-8 border border-white/5">
+             <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold">จัดการโต๊ะ</h2>
+                <button onclick="addNewTable()" class="btn px-4 py-2 bg-[var(--good)] text-black font-bold rounded-lg">+ เพิ่มโต๊ะใหม่</button>
+             </div>
+             
+             <div class="grid grid-cols-3 gap-4">
+                ${tables.map(t => `
+                   <div class="bg-[#0b1220] p-4 rounded-xl border border-white/10 flex flex-col items-center gap-2 relative group">
+                      <div class="text-2xl">🍽️</div>
+                      <div class="font-bold text-lg">โต๊ะ ${t}</div>
+                      <button onclick="removeTable(${t})" class="absolute top-2 right-2 text-[var(--bad)] opacity-0 group-hover:opacity-100 transition-opacity">✖</button>
+                   </div>
+                `).join('')}
+             </div>
+             
+             <div class="mt-8 p-4 bg-black/20 rounded-lg text-sm text-[var(--muted)]">
+                💡 เมื่อเพิ่ม/ลบโต๊ะ ลิงก์ QR Code ในหน้าแรกจะอัปเดตอัตโนมัติ
+             </div>
+          </div>
+       `;
+    }
+    
+    window.addNewTable = () => {
+       const tables = window.dataSdk.getTables();
+       const next = tables.length > 0 ? Math.max(...tables) + 1 : 1;
+       tables.push(next);
+       window.dataSdk.saveTables(tables);
+       renderTableManager();
+    }
+    window.removeTable = (t) => {
+       if(!confirm(`ลบโต๊ะ ${t}?`)) return;
+       let tables = window.dataSdk.getTables();
+       tables = tables.filter(x => x !== t);
+       window.dataSdk.saveTables(tables);
+       renderTableManager();
+    }
+
+  </script>
+ </body>
+</html>
